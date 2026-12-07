@@ -184,6 +184,7 @@ main{padding:22px 0 8px}
 .rrow.narrow .rval small{font-size:10px}
 .rrow.cmp{border-top:0}
 .rrow.cmp .rval small{display:none}
+.cmp-colhead{text-align:right;font-size:11px;font-weight:700;line-height:1.25;color:var(--ink2);margin:6px 0 -6px;text-transform:none}
 .rrow.cmp .rname{font-size:12.5px;color:var(--ink2);font-weight:600}
 .rrow.cmp .rbar{height:24px}
 .rname{font-size:13.5px;line-height:1.3;min-width:0}
@@ -482,8 +483,10 @@ const FACT_DESC = {
 };
 const sch = f => f === 'Estrés' ? 'stress' : 'std';
 const sum = c => c.reduce((a,b)=>a+b,0);
-const hi  = c => sum(c) ? (c[3]+c[4])/sum(c)*100 : 0;
-const hm3 = c => sum(c) ? (c[2]+c[3]+c[4])/sum(c)*100 : 0;   // riesgo medio + alto + muy alto
+/* Métrica de riesgo de TODO el tablero: % de personas en riesgo medio + alto + muy alto (por pedido del cliente).
+   Excepción: «Casos prioritarios» sigue la definición del Excel (estrés alto o muy alto). */
+const hi  = c => sum(c) ? (c[2]+c[3]+c[4])/sum(c)*100 : 0;
+const hm3 = hi;
 const fmt = (x,d=1) => Number(x).toLocaleString('es-CO',{minimumFractionDigits:d,maximumFractionDigits:d});
 const fpct = (x,d=1) => fmt(x,d)+'%';
 const esc = s => String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
@@ -580,8 +583,8 @@ function riskRow(name, c, scheme='std', o={}){
     return `<span class="seg s${i}" style="flex-grow:${v}" data-tip="${esc(name)}|${labels[i]} · ${v} de ${n} (${fpct(p)})">${p>=(o.minLabel||8) && !o.thin ? fmt(p,0)+'%' : ''}</span>`;
   }).join('');
   const h = hi(c), hm = n ? (c[2]+c[3]+c[4])/n*100 : 0;
-  const medio = !/\bcmp\b/.test(o.cls||'');   /* en todas las barras: riesgo medio + alto + muy alto (el comparativo sigue con alto + muy alto, que es lo que prueba Fisher) */
-  return `<div class="rrow ${o.cls||''} ${medio?'r3':''}"><div class="rname ${o.dom?'dom':''}">${esc(name)}${o.sub?`<small>${o.sub}</small>`:''}</div>
+  const medio = true;   /* en todas las barras la cifra es riesgo medio + alto + muy alto */
+  return `<div class="rrow ${o.cls||''} ${/\bcmp\b/.test(o.cls||'')?'':'r3'}"><div class="rname ${o.dom?'dom':''}">${esc(name)}${o.sub?`<small>${o.sub}</small>`:''}</div>
     <div class="rbar ${o.tall?'tall':''} ${o.thin?'thin':''}">${segs}</div>
     <div class="rval">${medio?`${fpct(hm)}<small>medio + alto + muy alto</small>`:`${fpct(h)}<small>alto + muy alto</small>`}</div></div>`;
 }
@@ -615,8 +618,10 @@ function deltaHtml(d){
 const TABS = [['resumen','Resumen'],['perfil','Perfil sociodemográfico'],['intra','Intralaboral'],['extra','Extralaboral'],['estres','Estrés'],['casos','Casos prioritarios'],['seg','Segmentos'],['cmp','Comparativo']];
 
 const minDim = m => m.filtered ? Math.max(MIN_N,Math.ceil(m.n*0.3)) : 15;
-/* Escala del nivel de la tarjeta: % de personas en riesgo alto o muy alto, en tramos de 10 puntos (ajustable aquí) */
-const CORTES_NIVEL=[10,20,30,40];
+/* Escala del nivel de la tarjeta: % de personas en riesgo medio, alto o muy alto, en tramos de 20 puntos (ajustable aquí) */
+const CORTES_NIVEL=[20,40,60,80];
+function escalaHtml(){ const C=CORTES_NIVEL, t=['sin riesgo','bajo','medio','alto','muy alto'];
+  return t.map((n,i)=>`<span class="lvt${i}"><b>${i===0?`menos de ${C[0]} %`:i===4?`${C[3]} % o más`:`${C[i-1]}–${C[i]} %`}</b> ${n}</span>`).join(' · '); }
 function nivelPct(h,n){ if(!n) return -1; let l=0; CORTES_NIVEL.forEach((c,i)=>{ if(h>=c) l=i+1; }); return l; }
 function tabResumen(m){
   const tiles = FACTORES.map(f=>{
@@ -628,10 +633,9 @@ function tabResumen(m){
     <div class="card kpi">
       <div class="lbl"><span>${t.f}</span>${t===maxF?'<span class="tag">▲ Mayor riesgo</span>':''}</div>
       <div class="big ${t.lv>=0?'lv'+t.lv:''}">${fmt(t.h,1)}<small>%</small></div>
-      <div class="det">en riesgo alto o muy alto · ${t.c[3]+t.c[4]} de ${t.n}</div>
-      <div class="det" style="margin-top:-2px"><b>${fmt(t.n?(t.c[2]+t.c[3]+t.c[4])/t.n*100:0,1)}%</b> si se suma el riesgo medio · ${t.c[2]+t.c[3]+t.c[4]} de ${t.n}</div>
+      <div class="det">en riesgo medio, alto o muy alto · ${t.c[2]+t.c[3]+t.c[4]} de ${t.n}</div>
       ${thinBar(t.c,sch(t.f),t.f)}
-      ${t.lv>=0?`<div class="lvl" title="Nivel según el % de personas en riesgo alto o muy alto: menos de 10 % ${LV[sch(t.f)][0]} · 10–20 % ${LV[sch(t.f)][1]} · 20–30 % ${LV[sch(t.f)][2]} · 30–40 % ${LV[sch(t.f)][3]} · 40 % o más ${LV[sch(t.f)][4]}"><i class="s${t.lv}"></i><span>${LV[sch(t.f)][t.lv]}</span></div>`:''}
+      ${t.lv>=0?`<div class="lvl" title="Nivel según el % de personas en riesgo medio, alto o muy alto: ${CORTES_NIVEL.map((c,k)=>(k===0?`menos de ${c} %`:`${CORTES_NIVEL[k-1]}–${c} %`)+' '+LV[sch(t.f)][k]).join(' · ')} · ${CORTES_NIVEL[3]} % o más ${LV[sch(t.f)][4]}"><i class="s${t.lv}"></i><span>${LV[sch(t.f)][t.lv]}</span></div>`:''}
       <div class="det" style="margin-top:2px">${FACT_DESC[t.f]}</div>
     </div>`).join('');
 
@@ -654,7 +658,7 @@ function tabResumen(m){
       </div></div>`;
   return `
     <div class="grid g4">${kpis}</div>
-    <p class="cap" style="margin:8px 4px 0"><b>Color y nivel de cada tarjeta</b> según el % de personas en riesgo alto o muy alto: <span class="lvt0"><b>menos de 10 %</b> sin riesgo</span> · <span class="lvt1"><b>10–20 %</b> bajo</span> · <span class="lvt2"><b>20–30 %</b> medio</span> · <span class="lvt3"><b>30–40 %</b> alto</span> · <span class="lvt4"><b>40 % o más</b> muy alto</span>.</p>
+    <p class="cap" style="margin:8px 4px 0"><b>Color y nivel de cada tarjeta</b> según el % de personas en riesgo medio, alto o muy alto: ${escalaHtml()}.</p>
     ${rf}
     <div class="grid g-main mt">
       <div class="card">
@@ -672,8 +676,8 @@ function tabResumen(m){
     </div>
     ${cobertura(m)}
     <div class="card mt">
-      <h3>Dimensiones con mayor concentración de riesgo alto y muy alto</h3>
-      <p class="cap">Las 6 dimensiones (intralaborales y extralaborales) con mayor % de trabajadores en nivel alto o muy alto. No incluye dimensiones con menos de ${minDim(m)} respuestas (las exclusivas de Forma A en esta medición).</p>
+      <h3>Dimensiones con mayor concentración de riesgo medio, alto y muy alto</h3>
+      <p class="cap">Las 6 dimensiones (intralaborales y extralaborales) con mayor % de trabajadores en nivel medio, alto o muy alto. No incluye dimensiones con menos de ${minDim(m)} respuestas (las exclusivas de Forma A en esta medición).</p>
       <div style="margin-top:8px">${top}</div>
     </div>`;
 }
@@ -707,14 +711,14 @@ function formaUnlock(pass){
 function insights(m){
   const L=[];
   const tiles = FACTORES.map(f=>({f,h:hi(m.factores[f]),c:m.factores[f]})).sort((a,b)=>b.h-a.h);
-  L.push(['bad','!',`<b>${tiles[0].f}</b> es el factor con más riesgo: <b>${fpct(tiles[0].h)}</b> (${tiles[0].c[3]+tiles[0].c[4]} de ${sum(tiles[0].c)}) en nivel alto o muy alto. Le sigue ${tiles[1].f} (${fpct(tiles[1].h)}).`]);
+  L.push(['bad','!',`<b>${tiles[0].f}</b> es el factor con más riesgo: <b>${fpct(tiles[0].h)}</b> (${tiles[0].c[2]+tiles[0].c[3]+tiles[0].c[4]} de ${sum(tiles[0].c)}) en nivel medio, alto o muy alto. Le sigue ${tiles[1].f} (${fpct(tiles[1].h)}).`]);
   const dims = allDims(m).map(d=>({...d,h:hi(d.c),n:sum(d.c)})).filter(d=>d.n>=minDim(m)).sort((a,b)=>b.h-a.h);
   const t3 = dims.slice(0,3).map(d=>`${d.name} (${fpct(d.h,0)})`).join(', ');
   if(t3) L.push(['bad','▲',`Dimensiones más críticas: ${t3}.`]);
   const ub = Object.entries(m.segmentos['Ubicación']||{}).filter(([k,v])=>v.n>=10&&k!=='Sin dato').map(([k,v])=>({k,n:v.n,h:hi(v['Intra + Extra'])})).sort((a,b)=>b.h-a.h);
-  if(ub.length>1) L.push(['bad','◎',`Por sede, <b>${ub[0].k}</b> tiene el mayor riesgo total (${fpct(ub[0].h,0)} alto o muy alto, n=${ub[0].n}); <b>${ub[ub.length-1].k}</b> el menor (${fpct(ub[ub.length-1].h,0)}, n=${ub[ub.length-1].n}).`]);
+  if(ub.length>1) L.push(['bad','◎',`Por sede, <b>${ub[0].k}</b> tiene el mayor riesgo total (${fpct(ub[0].h,0)} en riesgo medio, alto o muy alto, n=${ub[0].n}); <b>${ub[ub.length-1].k}</b> el menor (${fpct(ub[ub.length-1].h,0)}, n=${ub[ub.length-1].n}).`]);
   const em = Object.entries(m.segmentos['Empresa']||{}).filter(([k,v])=>v.n>=10&&k!=='Sin dato').map(([k,v])=>({k,n:v.n,h:hi(v['Intra + Extra'])})).sort((a,b)=>b.h-a.h);
-  if(em.length>1) L.push(['bad','▦',`Por empresa, <b>${em[0].k}</b> concentra el mayor riesgo total (${fpct(em[0].h,0)} alto o muy alto, n=${em[0].n}) y <b>${em[em.length-1].k}</b> el menor (${fpct(em[em.length-1].h,0)}, n=${em[em.length-1].n}).`]);
+  if(em.length>1) L.push(['bad','▦',`Por empresa, <b>${em[0].k}</b> concentra el mayor riesgo total (${fpct(em[0].h,0)} en riesgo medio, alto o muy alto, n=${em[0].n}) y <b>${em[em.length-1].k}</b> el menor (${fpct(em[em.length-1].h,0)}, n=${em[em.length-1].n}).`]);
   { const e=m.factores['Estrés'], tot=e[3]+e[4];
     if(m.filtered && tot<MIN_N) L.push(['bad','●',`Menos de ${MIN_N} trabajadores de este grupo tienen estrés alto o muy alto (no se muestra la cifra exacta para proteger el anonimato).`]);
     else L.push(['bad','●',`<b>${tot}</b> trabajadores (${fpct(tot/m.n*100)}) tienen estrés alto o muy alto (${e[4]} muy alto y ${e[3]} alto): son los <b>casos prioritarios</b>. <a href="#casos" data-act="tab" data-v="casos">Ver detalle</a>.`]);
@@ -821,18 +825,18 @@ function segSorted(m){
 function tabSeg(m){
   const vars = Object.keys(m.segmentos), v = state.segVar, rows = segSorted(m);
   const th = (key,label,l)=>`<th class="${l?'l':''}"><button data-act="segSort" data-v="${key}">${label}${state.segSort.key===key?(state.segSort.dir>0?' ▲':' ▼'):''}</button></th>`;
-  const hm = x=>{ const p=Math.round(10+x*1.35); return `style="background:color-mix(in srgb,var(--accent) ${p}%,var(--surface));color:${p>52?'#fff':'var(--ink)'}"`; };
+  const hm = x=>{ const p=Math.min(100,Math.round(10+x*0.9)); return `style="background:color-mix(in srgb,var(--accent) ${p}%,var(--surface));color:${p>52?'#fff':'var(--ink)'}"`; };
   if(!rows.length) return `<div class="ctl"><div><label>Segmentar por</label><div class="pills">${vars.map(x=>`<button class="pill" data-act="segVar" data-v="${esc(x)}" aria-pressed="${x===v}">${x}</button>`).join('')}</div></div></div><div class="card empty"><h3>Sin grupos con ${MIN_N} o más personas</h3><p>Con los filtros activos ningún grupo de «${esc(v)}» llega al mínimo de ${MIN_N} personas.</p></div>`;
   const trs = rows.map(r=>{
     const low = r.n<MIN_N || r.k==='Sin dato';
-    return `<tr class="${low?'muted':''}"><td class="l">${esc(r.k)}${r.n<MIN_N?' *':''}</td><td>${r.n}</td>${FACTORES.map(ff=>`<td class="hm" ${hm(r.vals[ff])} data-tip="${esc(r.k)}|${ff}: ${r.x[ff][3]+r.x[ff][4]} de ${r.n} en alto o muy alto">${fmt(r.vals[ff],0)}%</td>`).join('')}</tr>`;
+    return `<tr class="${low?'muted':''}"><td class="l">${esc(r.k)}${r.n<MIN_N?' *':''}</td><td>${r.n}</td>${FACTORES.map(ff=>`<td class="hm" ${hm(r.vals[ff])} data-tip="${esc(r.k)}|${ff}: ${r.x[ff][2]+r.x[ff][3]+r.x[ff][4]} de ${r.n} en medio, alto o muy alto">${fmt(r.vals[ff],0)}%</td>`).join('')}</tr>`;
   }).join('');
   const f = state.segFactor;
   const dist = rows.filter(r=>r.k!=='Sin dato').map(r=>riskRow(r.k,r.x[f],sch(f),{sub:`n=${r.n}${r.n<MIN_N?' · muestra pequeña':''}`})).join('');
   return `
     <div class="ctl"><div><label>Segmentar por</label><div class="pills">${vars.map(x=>`<button class="pill" data-act="segVar" data-v="${esc(x)}" aria-pressed="${x===v}">${x}</button>`).join('')}</div></div></div>
-    <div class="card"><h3>% en riesgo alto o muy alto · por ${v.toLowerCase()}</h3>
-      <p class="cap">Cuanto más intenso el verde, mayor la proporción de trabajadores del grupo en riesgo alto o muy alto. Haz clic en un encabezado para ordenar.</p>
+    <div class="card"><h3>% en riesgo medio, alto o muy alto · por ${v.toLowerCase()}</h3>
+      <p class="cap">Cuanto más intenso el verde, mayor la proporción de trabajadores del grupo en riesgo medio, alto o muy alto. Haz clic en un encabezado para ordenar.</p>
       <div class="scroll"><table class="tbl"><thead><tr>${th('k',v,true)}${th('n','n')}${FACTORES.map(ff=>th(ff,ff)).join('')}</tr></thead><tbody>${trs}</tbody></table></div>
       <p class="note">${m.filtered?`Con filtros activos se ocultan los grupos con menos de ${MIN_N} personas para proteger el anonimato.`:`* Grupos con menos de ${MIN_N} personas: interpretar con cautela (no permiten sacar conclusiones y protegen el anonimato).`}</p>
     </div>
@@ -867,10 +871,10 @@ function fisherP(a,b,c,d){
   for(let x=lo;x<=hi;x++){ const l=lp(x); if(l<=p0+1e-7) p+=Math.exp(l); }
   return Math.min(1,p);
 }
-function zTest(cA,cB){   // (nombre histórico) compara % en riesgo alto+muy alto con la prueba exacta de Fisher
+function zTest(cA,cB){   // (nombre histórico) compara % en riesgo medio+alto+muy alto con la prueba exacta de Fisher
   const nA=sum(cA), nB=sum(cB);
   if(!nA||!nB) return {d:0,sig:false,ok:false,p:1,a:0,b:0,nA,nB};
-  const xA=cA[3]+cA[4], xB=cB[3]+cB[4], p=fisherP(xA,nA-xA,xB,nB-xB);
+  const xA=cA[2]+cA[3]+cA[4], xB=cB[2]+cB[3]+cB[4], p=fisherP(xA,nA-xA,xB,nB-xB);
   return {d:(xB/nB-xA/nA)*100,p,sig:p<0.05,ok:true,a:xA/nA*100,b:xB/nB*100,nA,nB};
 }
 function deltaZ(r){
@@ -891,7 +895,7 @@ function tabCmp(){
   const SA=A.comparable[key], SB=B.comparable[key];
   const opts = sel => MEDICIONES.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${x.id}</option>`).join('');
   const f = state.cmpFactor;
-  const minN = (A.filtered||B.filtered) ? MIN_N : 0;
+  const minN = MIN_N;   /* nunca se compara un grupo o dimensión con menos de MIN_N personas en alguna de las dos mediciones */
   const fnote = (A.filtered||B.filtered) ? `<div class="card note-f mt"><p class="note"><b>Filtros activos:</b> ${filtersText()||'—'}. El filtro de <b>Empresa</b> no se aplica aquí porque este comparativo ya está limitado a las empresas presentes en ambas mediciones. Si un grupo (p. ej. una ubicación) no existe en las dos mediciones, no habrá comparación.</p></div>` : '';
 
   /* alcance */
@@ -923,7 +927,7 @@ function tabCmp(){
         <span class="arr" aria-hidden="true">→</span>
         <div class="pv"><span class="yr"><span class="dsw" style="background:var(--accent-d)"></span>${B.id}</span><span class="big ${lB>=0?'lv'+lB:''}">${fmt(r.b,1)}<small>%</small></span><span class="nn">n=${r.nB}</span>${lv(lB)}</div>
       </div>
-      <div>${deltaZ(r)}<span class="note"> en riesgo alto o muy alto</span></div></div>`;
+      <div>${deltaZ(r)}<span class="note"> en riesgo medio, alto o muy alto</span></div></div>`;
   }).join('');
 
   const dist = FACTORES.map(ff=>`<div style="margin-bottom:8px"><div class="rname dom" style="margin:8px 0 2px">${ff}</div>
@@ -956,10 +960,11 @@ function tabCmp(){
       <div><label>Grupo</label><div class="pills">${pills}</div></div></div>
     ${fnote}${alcance}
     <div class="grid g4 mt">${tiles}</div>
-    <p class="cap" style="margin:8px 4px 0"><b>Color y nivel</b> según el % de personas en riesgo alto o muy alto: <span class="lvt0"><b>menos de 10 %</b> sin riesgo</span> · <span class="lvt1"><b>10–20 %</b> bajo</span> · <span class="lvt2"><b>20–30 %</b> medio</span> · <span class="lvt3"><b>30–40 %</b> alto</span> · <span class="lvt4"><b>40 % o más</b> muy alto</span>.</p>
+    <p class="cap" style="margin:8px 4px 0"><b>Color y nivel</b> según el % de personas en riesgo medio, alto o muy alto: ${escalaHtml()}.</p>
     <div class="grid g2 mt">
-      <div class="card"><h3>% en riesgo alto o muy alto por factor</h3><p class="cap">${key} · ${A.id} (n=${SA.n}) vs ${B.id} (n=${SB.n})</p><div class="cbox" style="height:300px"><canvas id="cmpChart"></canvas></div></div>
-      <div class="card"><h3>Distribución de niveles</h3><p class="cap">Cómo cambió la composición de cada factor</p>${legend('std')}${dist}</div>
+      <div class="card"><h3>% en riesgo medio, alto o muy alto por factor</h3><p class="cap">${key} · ${A.id} (n=${SA.n}) vs ${B.id} (n=${SB.n})</p><div class="cbox" style="height:300px"><canvas id="cmpChart"></canvas></div></div>
+      <div class="card"><h3>Distribución de niveles</h3><p class="cap">Cómo cambió la composición de cada factor</p>${legend('std')}<div class="cmp-colhead">% en riesgo<br>medio + alto + muy alto</div>${dist}
+        <p class="note" style="margin:10px 0 0">La cifra de la derecha suma el riesgo <b>medio + alto + muy alto</b>; es la que se compara estadísticamente entre mediciones.</p></div>
     </div>
     <div class="card mt"><h3>Cambio por dimensión</h3>
       <div class="ctl" style="margin:8px 0 6px"><div class="pills">
@@ -969,7 +974,7 @@ function tabCmp(){
     </div>
     <div class="card mt"><h3>Cambio por empresa</h3>
       <div class="ctl" style="margin:8px 0 0"><div class="pills">${FACTORES.map(x=>`<button class="pill" data-act="cmpFactor" data-v="${x}" aria-pressed="${x===f}">${x}</button>`).join('')}</div></div>
-      <p class="cap">% en riesgo alto o muy alto · factor ${f}</p>${head}${emRows}</div>
+      <p class="cap">% en riesgo medio, alto o muy alto · factor ${f}</p>${head}${emRows}</div>
     <div class="card mt"><h3>Cambio por grupo · ${key}</h3>
       <div class="ctl" style="margin:8px 0 0"><div class="pills">${svars.map(x=>`<button class="pill" data-act="cmpSegVar" data-v="${esc(x)}" aria-pressed="${x===sv}">${x}</button>`).join('')}</div></div>
       <p class="cap">Factor ${f} · solo grupos con al menos ${MIN_N} personas en ambas mediciones</p>
@@ -1132,11 +1137,11 @@ function initCharts(m, tab=state.tab){
     const keys=Object.keys(B.comparable), key=keys.includes(state.cmpSet)?state.cmpSet:keys[0];
     const SA=A.comparable[key], SB=B.comparable[key];
     charts.push(mkChart(el,{type:'bar',data:{labels:FACTORES,datasets:[
-      {label:A.id,data:FACTORES.map(f=>+hi(SA.factores[f]).toFixed(1)),backgroundColor:css('--accent2'),borderRadius:5,borderSkipped:false},
-      {label:B.id,data:FACTORES.map(f=>+hi(SB.factores[f]).toFixed(1)),backgroundColor:css('--accent-d'),borderRadius:5,borderSkipped:false}]},
+      {label:A.id,data:FACTORES.map(f=>+hm3(SA.factores[f]).toFixed(1)),backgroundColor:css('--accent2'),borderRadius:5,borderSkipped:false},
+      {label:B.id,data:FACTORES.map(f=>+hm3(SB.factores[f]).toFixed(1)),backgroundColor:css('--accent-d'),borderRadius:5,borderSkipped:false}]},
       options:{responsive:true,maintainAspectRatio:false,
         plugins:{legend:{position:'top',align:'end',labels:{usePointStyle:true,boxWidth:8,color:css('--ink')}},tooltip:{...tipOpt,displayColors:true,callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.raw,1)}%`}}},
-        scales:{y:{beginAtZero:true,max:Math.min(100,Math.ceil((Math.max(...FACTORES.map(f=>Math.max(hi(SA.factores[f]),hi(SB.factores[f]))))+15)/10)*10),grid:{color:css('--grid')},border:{display:false},ticks:{callback:v=>v+'%'}},x:{grid:{display:false},border:{color:css('--axis')},ticks:{color:css('--ink')}}}},
+        scales:{y:{beginAtZero:true,max:Math.min(100,Math.ceil((Math.max(...FACTORES.map(f=>Math.max(hm3(SA.factores[f]),hm3(SB.factores[f]))))+15)/10)*10),grid:{color:css('--grid')},border:{display:false},ticks:{callback:v=>v+'%'}},x:{grid:{display:false},border:{color:css('--axis')},ticks:{color:css('--ink')}}}},
       plugins:[{id:'bl',afterDatasetsDraw(ch){const {ctx}=ch;ctx.save();ctx.font='700 11.5px system-ui';ctx.fillStyle=css('--ink');ctx.textAlign='center';
         ch.data.datasets.forEach((d,di)=>ch.getDatasetMeta(di).data.forEach((b,i)=>ctx.fillText(fmt(d.data[i],0)+'%',b.x,b.y-6)));ctx.restore();}}]}));
   }
